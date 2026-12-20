@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<title>Join Afterglow</title>
+<style>
+  body{margin:0;display:grid;place-items:center;min-height:100svh;background:#100f1c;color:#fff6ed;font:17px/1.55 system-ui}
+  main{width:min(85%,440px);text-align:center}
+  h1{font:italic 56px Georgia;color:#ffad8c;letter-spacing:-.04em;margin:0}
+  button{padding:14px 28px;font:inherit;border-radius:40px;background:#ffad8c;color:#261618;border:0;cursor:pointer}
+</style>
+<main>
+  <h1>Afterglow</h1>
+  <p id="status" role="status">Finding your movie room…</p>
+  <button hidden>Try again</button>
+</main>
+<script type="module">
+const status = document.querySelector('#status')
+const retry = document.querySelector('button')
+const room = location.hash.slice(1)
+async function lookup() {
+  // GitHub Pages deployments can lag behind a tunnel rotation.
+  try {
+    const latest = await fetch('https://api.github.com/repos/Deswandy/afterglow-invite/contents/route.json', {
+      headers: { Accept: 'application/vnd.github.raw+json' },
+      cache: 'no-store', signal: AbortSignal.timeout(5000)
+    })
+    if (latest.ok) return await latest.json()
+  } catch {}
+  const fallback = await fetch('./route.json', { cache: 'no-store', signal: AbortSignal.timeout(8000) })
+  if (!fallback.ok) throw new Error()
+  return fallback.json()
+}
+async function connect() {
+  retry.hidden = true
+  if (!/^[a-f0-9]{32}$/.test(room)) {
+    status.textContent = 'Open the full invitation from your host to join a room.'
+    return
+  }
+  try {
+    const { origin } = await lookup()
+    if (typeof origin !== 'string' || !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(origin)) throw new Error()
+    const key = 'afterglow-guest-' + room
+    const guest = localStorage.getItem(key) || crypto.randomUUID()
+    localStorage.setItem(key, guest)
+    const destination = new URL('/r/' + room, origin)
+    destination.hash = 'guest=' + guest
+    location.replace(destination)
+  } catch {
+    status.textContent = 'The host is offline or reconnecting. Try this same invitation again shortly.'
+    retry.hidden = false
+  }
+}
+retry.onclick = connect
+connect()
+</script>
+</html>
