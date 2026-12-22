@@ -1,59 +1,128 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<meta name="robots" content="noindex,nofollow">
-<title>Join Afterglow</title>
-<style>
-  body{margin:0;display:grid;place-items:center;min-height:100svh;background:#100f1c;color:#fff6ed;font:17px/1.55 system-ui}
-  main{width:min(85%,440px);text-align:center}
-  h1{font:italic 56px Georgia;color:#ffad8c;letter-spacing:-.04em;margin:0}
-  button{padding:14px 28px;font:inherit;border-radius:40px;background:#ffad8c;color:#261618;border:0;cursor:pointer}
-</style>
-<main>
-  <h1>Afterglow</h1>
-  <p id="status" role="status">Finding your movie room…</p>
-  <button hidden>Try again</button>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Afterglow · Watch together</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+<header>
+  <a href="./" class="brand"><span class="sun"></span>Afterglow</a>
+  <button class="text" id="help"><span class="question">?</span>How it works</button>
+</header>
+<main id="home" hidden>
+  <div class="hero">
+  <h1>Movie night,<br><em>in sync.</em></h1>
+  <p>Watch a movie together, wherever you are. <br>Local playback keeps it smooth on slow Wi-Fi.</p>
+  <div class="actions">
+    <button class="primary" id="create"><span class="plus">+</span>Create a room</button>
+    <button id="join"><span class="link" aria-hidden="true"></span>Join a room</button>
+  </div>
+  </div>
+  <section id="shelf" hidden>
+    <div class="line">
+      <h2 id="shelfTitle">My library</h2>
+      <button id="add" hidden><span class="plus">+</span>Add movies</button>
+    </div>
+    <p id="storageNote"></p>
+    <div role="status" id="notice"></div>
+    <div id="movies"></div>
+  </section>
 </main>
-<script type="module">
-const status = document.querySelector('#status')
-const retry = document.querySelector('button')
-const room = location.hash.slice(1)
-async function lookup() {
-  // GitHub Pages deployments can lag behind a tunnel rotation.
-  try {
-    const latest = await fetch('https://api.github.com/repos/Deswandy/afterglow-invite/contents/route.json', {
-      headers: { Accept: 'application/vnd.github.raw+json' },
-      cache: 'no-store', signal: AbortSignal.timeout(5000)
-    })
-    if (latest.ok) return await latest.json()
-  } catch {}
-  const fallback = await fetch('./route.json', { cache: 'no-store', signal: AbortSignal.timeout(8000) })
-  if (!fallback.ok) throw new Error()
-  return fallback.json()
-}
-async function connect() {
-  retry.hidden = true
-  if (!/^[a-f0-9]{32}$/.test(room)) {
-    status.textContent = 'Open the full invitation from your host to join a room.'
-    return
-  }
-  try {
-    const { origin } = await lookup()
-    if (typeof origin !== 'string' || !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(origin)) throw new Error()
-    const key = 'afterglow-guest-' + room
-    const guest = localStorage.getItem(key) || crypto.randomUUID()
-    localStorage.setItem(key, guest)
-    const destination = new URL('/r/' + room, origin)
-    destination.hash = 'guest=' + guest
-    location.replace(destination)
-  } catch {
-    status.textContent = 'The host is offline or reconnecting. Try this same invitation again shortly.'
-    retry.hidden = false
-  }
-}
-retry.onclick = connect
-connect()
-</script>
+<main id="room" hidden>
+  <div class="line">
+    <div class="title"><small id="connection">Connecting…</small><h2 id="title">Opening room…</h2></div>
+    <button id="invite" hidden><span class="link"></span>Copy invite</button>
+  </div>
+  <section id="screen">
+    <video playsinline preload="auto"></video>
+    <div id="waiting">
+      <h2 id="stage">Getting ready…</h2>
+      <p id="detail"></p>
+      <div class="actions">
+        <button id="fetch" hidden>Download movie</button>
+        <button class="primary" id="match" hidden>Choose local copy</button>
+        <button class="text" id="original" hidden>Download original</button>
+      </div>
+    </div>
+    <button id="unlock" class="primary" hidden>Enable playback</button>
+    <div id="controls" hidden>
+      <button id="play" class="primary">Play</button>
+      <span id="time">0:00</span>
+      <input type="range" id="seek" min="0" max="1" value="0" step="0.1" aria-label="Seek">
+      <span id="duration"></span>
+      <button class="text" id="mute">Mute</button>
+      <button class="text" id="full">Full screen</button>
+    </div>
+  </section>
+  <div id="viewers" class="line"><span id="me"></span><strong id="hint"></strong><span id="other"></span></div>
+  <div id="transfer" class="line" hidden>
+    <span id="label"></span><progress max="1" value="0"></progress>
+    <button id="pauseTransfer">Pause</button>
+  </div>
+  <div id="compression" class="line" hidden>
+    <div><strong>Data saver</strong><p id="estimate"></p></div>
+    <button id="optimize">Prepare AV1</button>
+  </div>
+  <details id="bond" hidden>
+    <summary>Use two internet connections</summary>
+    <p>For Mac or Linux with two independent links, such as Wi-Fi and USB tethering. Both links use data. Your host can send you the Afterglow downloader.</p>
+    <p>Download a private ticket and keep it to yourself. It grants access to this room. Run the downloader in the same folder, replacing the interface names with yours.</p>
+    <code>./afterglow -list</code>
+    <code>./afterglow -interfaces en0,en7 ticket.json movie.mp4</code>
+    <p>Choose the finished movie with <b>Choose local copy</b>. Delete the ticket when done.</p>
+    <div class="actions">
+      <button id="ticket">Original ticket</button>
+      <button id="smallTicket" hidden>AV1 ticket</button>
+    </div>
+  </details>
+  <p id="message" role="status"></p>
+  <div class="line"><button id="leave" class="text">Leave room</button><button class="text" id="cleanup" hidden></button></div>
+</main>
+<dialog id="dialog">
+  <button id="close" class="text" aria-label="Close">×</button>
+  <section id="intro">
+    <h2>How it works</h2>
+    <h3>Choose a movie</h3><p>The host selects a video. If both of you have identical files, skip uploading. Otherwise the host can prepare a smaller AV1 copy for the guest.</p>
+    <h3>Invite one person</h3><p>Send the room link. Your guest can download the movie or select an identical file. Keep the tab open during transfers.</p>
+    <h3>Press play together</h3><p>Once both copies are ready, either of you can play, pause or seek. If Wi-Fi drops, your movie keeps playing and syncs again when you reconnect.</p>
+  </section>
+  <form id="joining">
+    <h2>Join a room</h2>
+    <label for="url">Paste your invitation link</label>
+    <input id="url" type="text" placeholder="Room link" required autocomplete="off">
+    <button class="primary">Join room</button>
+  </form>
+  <section id="creating">
+    <h2>Create a room</h2>
+    <p>Choose a movie to share with one guest. <span id="retention">Rooms expire after 24 hours of inactivity.</span></p>
+    <label class="option"><input type="checkbox" id="localOnly">We both have the file. Skip upload.</label>
+    <button id="choose" class="primary">Choose movie</button>
+    <p id="checking">MP4 or WebM recommended · Up to 8 GiB</p>
+  </section>
+  <form id="rename">
+    <h2>Edit movie</h2>
+    <label>Title<input id="movieName" required maxlength="150"></label>
+    <label>Release year<input type="number" id="year" min="1888" max="2100" placeholder="Optional"></label>
+    <button class="primary">Save changes</button>
+  </form>
+  <section id="confirm">
+    <h2 id="confirmTitle"></h2><p id="confirmBody"></p>
+    <button id="confirmAction" class="primary"></button>
+  </section>
+  <p role="alert" id="error"></p>
+</dialog>
+<dialog id="theater">
+  <div class="line"><h2 id="nowPlaying"></h2><button id="done">Close</button></div>
+  <video controls playsinline></video>
+  <p id="playError" role="alert"></p>
+</dialog>
+<input id="imports" type="file" accept="video/*,.mkv" multiple hidden>
+<input id="file" type="file" accept="video/*,.mkv" hidden>
+</body>
 </html>

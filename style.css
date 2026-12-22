@@ -1,0 +1,118 @@
+* { box-sizing: border-box }
+[hidden] { display:none!important }
+:root { color-scheme:dark; --peach:#ffad8c; --muted:#d3cfdc; --edge:#ffffff38; font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:#fff8ef; background:#0c0c17 }
+body { margin:0; min-height:100svh; isolation:isolate }
+body:before { content:""; position:fixed; z-index:-1; inset:0; background:linear-gradient(90deg,#090914b0,transparent 66%),linear-gradient(#09091344,transparent 30%,transparent 70%,#09091396),url('./dusk.webp') 70% center/cover }
+body.watching:before { opacity:.19 }
+header,.line,.actions,.brand,button,#controls { display:flex; align-items:center }
+header,.line { justify-content:space-between; gap:16px }
+header { padding:32px 6vw; height:110px }
+.brand { text-decoration:none; color:inherit; font-weight:650; letter-spacing:-1px; font-size:25px; gap:12px }
+.sun { width:39px; height:30px; background:linear-gradient(#ffe6af,#ff856d); clip-path:polygon(0 0,100% 0,100% 66%,0 66%,0 74%,100% 74%,100% 82%,0 82%,0 90%,85% 90%,85% 98%,15% 98%,15% 90%,0 90%); border-radius:22px 22px 0 0 }
+button,input { font:inherit; color:inherit }
+button { border:1px solid var(--edge); background:#2825348f; border-radius:40px; padding:0 22px; height:46px; font-weight:550; font-size:15px; cursor:pointer; gap:10px; justify-content:center; white-space:nowrap; transition:background .2s,transform .2s }
+button:hover:enabled { background:#494357; transform:translateY(-1px) }
+button:disabled { opacity:.5; cursor:default }
+button.primary { background:var(--peach); color:#261618; border-color:transparent }
+button.primary:hover:enabled { background:#ffc3a7 }
+button.text { border:0; padding:0 6px; background:transparent }
+button.text:hover:enabled { color:var(--peach); background:transparent }
+.question { border:1.5px solid; border-radius:50%; width:18px; height:18px; font-size:13px; line-height:16px }
+#home { padding:0 8vw 9vh; min-height:calc(100svh - 110px); display:flex; flex-direction:column; align-items:flex-start; justify-content:center }
+h1,h2,h3,p { margin:0 }
+h1 { font:normal clamp(76px,7.8vw,136px)/.98 Georgia,serif; letter-spacing:-.054em }
+em { color:var(--peach) }
+p { color:var(--muted); line-height:1.6 }
+#home p { margin:30px 0 34px; font-size:clamp(17px,1.35vw,22px); line-height:1.55 }
+.actions { gap:14px; flex-wrap:wrap }
+#home button { height:56px; padding:0 27px; font-size:16px; backdrop-filter:blur(10px) }
+.plus { font:normal 26px Arial }
+.link { position:relative; width:20px; height:18px; transform:rotate(-42deg); background:linear-gradient(currentColor,currentColor) center/8px 2px no-repeat }
+.link:before,.link:after { content:""; position:absolute; border:2px solid; border-radius:6px 0 0 6px; border-right:0; width:7px; height:7px; left:-1px; top:3.5px }
+.link:after { left:auto; right:-1px; transform:rotate(180deg) }
+dialog { padding:40px; border-radius:24px; background:#191824; border:1px solid var(--edge); width:min(440px,92%); color:inherit }
+dialog::backdrop { background:#090817a8; backdrop-filter:blur(8px) }
+#close { position:absolute; right:16px; top:8px; font-size:26px }
+h2 { font:normal 34px Georgia,serif; letter-spacing:-.03em }
+h3 { color:var(--peach); margin:22px 0 5px; font-size:17px }
+dialog p,dialog label { font-size:15px }
+dialog h2,dialog p,dialog input { margin-bottom:20px }
+dialog input { width:100%; background:#11101b; border:1px solid var(--edge); border-radius:10px; padding:14px; margin-top:10px }
+.option { display:flex; gap:9px; align-items:center; margin:0 0 22px }
+.option input { width:18px; height:18px; margin:0; accent-color:var(--peach) }
+dialog .primary { width:100% }
+#error,#message { color:#ffc3af; overflow-wrap:anywhere; margin:12px 0 }
+#error:empty,#message:empty { display:none }
+#checking { margin:15px 0 0; text-align:center; font-size:13px }
+#room { width:min(1000px,90vw); margin:auto; padding:12px 0 40px }
+.title { min-width:0 }
+#title { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; font-size:clamp(22px,3vw,36px) }
+small { display:block; margin-bottom:6px; color:var(--peach) }
+#screen { position:relative; width:100%; margin:20px 0; background:#07060c; aspect-ratio:16/9; border-radius:18px; overflow:hidden; display:grid; place-items:center }
+#screen:fullscreen { height:100%; border-radius:0 }
+#screen.idle { cursor:none }
+#screen.idle #controls:not(:focus-within) { opacity:0; pointer-events:none }
+video { width:100%; height:100%; position:absolute; inset:0 }
+#waiting { position:relative; text-align:center; padding:20px }
+#detail { margin:10px 0 20px }
+#waiting .actions { justify-content:center }
+#unlock { position:absolute }
+#controls { position:absolute; inset:auto 0 0; padding:38px 18px 14px; gap:15px; background:linear-gradient(transparent,#000c); font-size:14px }
+#seek,progress { flex:1; min-width:0; accent-color:var(--peach) }
+#viewers { color:var(--muted); font-size:14px; padding:6px 0 20px; flex-wrap:wrap }
+#hint { color:var(--peach); font-weight:500 }
+#transfer { border-block:1px solid var(--edge); padding:12px 0; font-size:14px }
+#compression { border-top:1px solid var(--edge); padding:18px 0; font-size:14px; flex-wrap:wrap }
+#estimate { margin-top:4px; max-width:65ch }
+#message { user-select:text }
+#bond { border-top:1px solid var(--edge); padding:18px 0; font-size:14px }
+#bond summary { color:var(--peach); cursor:pointer; font-weight:600 }
+#bond p { margin:12px 0; max-width:72ch }
+#bond code { display:block; padding:8px; background:#090913; overflow-wrap:anywhere; user-select:all }
+#room>.line:last-child button { font-size:13px; color:var(--muted) }
+@media(max-width:760px) {
+  header { height:80px; padding:18px 5vw }
+  .brand { font-size:21px; gap:8px }
+  .sun { width:32px; height:25px }
+  #help { font-size:13px; gap:6px }
+  body:before { background:linear-gradient(#0c0c1766,transparent 24%,#0c0c17 58%),url('./dusk.webp') 84% top/auto 60% no-repeat }
+  #home { padding:calc(44svh - 80px) 6vw 40px; min-height:auto }
+  h1 { font-size:clamp(52px,13vw,80px) }
+  #home p { margin:20px 0 25px; font-size:16px }
+  #home p br { display:none }
+  #home button { flex:auto; font-size:14px; padding:0 12px; height:50px; gap:6px }
+  .actions { gap:9px; width:100% }
+  dialog { padding:34px 24px }
+  #screen { min-height:270px }
+  #controls { flex-wrap:wrap; padding:15px 10px; gap:9px; font-size:12px }
+  #controls button,#invite { font-size:13px; height:36px; padding:0 10px }
+  #seek { flex-basis:100%; order:-1; margin:0 }
+  #controls { justify-content:space-between; gap:5px }
+  #controls button.text { padding:0 3px }
+  #hint { order:3; width:100% }
+  #viewers { gap:10px }
+  #transfer { flex-wrap:wrap; gap:8px }
+  #transfer progress { order:3; flex-basis:100% }
+}
+#home:has(#shelf:not([hidden])) { justify-content:flex-start; padding-top:4vh }
+#home:has(#shelf:not([hidden])) h1 { font-size:clamp(54px,6vw,92px) }
+#shelf { width:min(100%,1100px); margin-top:7vh; padding:26px 30px; border:1px solid var(--edge); background:#0d0c19df; backdrop-filter:blur(16px); border-radius:22px }
+#shelf #storageNote,#notice { font-size:14px; margin:10px 0; color:var(--muted) }
+#notice { color:var(--peach); overflow-wrap:anywhere }
+#shelf button { font-size:14px; height:40px; padding:0 16px }
+#movies article { border-top:1px solid var(--edge); padding:18px 0; margin-top:12px; flex-wrap:wrap }
+#movies article:last-child { padding-bottom:0 }
+#movies h3,#nowPlaying { color:inherit; margin:0; overflow-wrap:anywhere }
+#movies small { margin:6px 0 0 }
+#movies .actions { gap:8px }
+#theater { width:min(1100px,95vw); padding:20px }
+#theater video { position:static; background:black; max-height:70svh; margin-top:16px; display:block; aspect-ratio:16/9 }
+#theater h2 { margin:0; font-size:24px }
+#theater p { margin:0 }
+@media(max-width:760px) {
+  #home:has(#shelf:not([hidden])) { padding-top:calc(36svh - 70px) }
+  #shelf { padding:18px; margin-top:32px }
+  #shelf h2 { font-size:25px }
+  #shelf button { padding:0 10px; font-size:13px }
+  #movies .actions { gap:5px }
+}
