@@ -161,7 +161,7 @@ async function performUpload(room, file, signal, onProgress) {
   report(offset)
 
   while (offset < size) {
-    const end = Math.min(offset + chunkSize, size)
+    const end = Math.min(offset + (current.uploadBatch || 1) * chunkSize, size)
     let result
     try {
       result = await requestRoom(room, '/movie?offset=' + offset, {
@@ -276,8 +276,8 @@ async function openMovie(room, signal) {
   }
 }
 
-export async function download(room, signal, onProgress = () => {}, initialBatch = 8) {
-  const metrics = measure('download', room.movie.size)
+export async function download(room, signal, onProgress = () => {}, initialBatch = room.movie.size >= 128 * chunkSize ? 128 : 8) {
+  const metrics = measure('download', room.movie.size, room.onReport)
   // Inherit the live tunnel getter so retries follow route changes.
   const session = Object.assign(Object.create(room), { metrics })
   return metrics.run(() => performDownload(session, signal, onProgress, initialBatch))
@@ -309,7 +309,7 @@ async function assemble(room, signal, onProgress, initialBatch, disk) {
     const parts = new Uint8Array(Math.ceil(size / chunkSize) * 32)
     const report = transferProgress(size, onProgress)
     let offset = 0
-    const maxBatch = size >= 128 * chunkSize ? 32 : 8
+    const maxBatch = size >= 128 * chunkSize ? 128 : 8
     let batch = initialBatch
     let failures = 0
     let cached = false

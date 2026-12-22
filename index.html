@@ -66,6 +66,7 @@
     <span id="label"></span><progress max="1" value="0"></progress>
     <button id="pauseTransfer">Pause</button>
   </div>
+  <label id="sharing" class="option" hidden><input type="checkbox" id="shareMetrics" checked>Share download speed, size, timing and retry counts with this host</label>
   <div id="compression" class="line" hidden>
     <div><strong>Data saver</strong><p id="estimate"></p></div>
     <button id="optimize">Prepare AV1</button>
@@ -89,7 +90,8 @@
   <button id="close" class="text" aria-label="Close">×</button>
   <section id="diagnostics">
     <h2>Transfer log</h2>
-    <p>Last 50 checks and transfers on this browser. Export includes timing and byte counts. Movie names and room links stay private.</p>
+    <p id="logInfo">Last 50 checks and transfers in this browser. Movie names and room links stay private.</p>
+    <p id="logError" role="status"></p>
     <div class="actions"><button id="exportLog">Export JSON</button><button class="text" id="clearLog">Clear log</button></div>
     <div id="entries"></div>
   </section>

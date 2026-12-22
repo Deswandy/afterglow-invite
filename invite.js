@@ -18,7 +18,7 @@ export function guestIdentity(room) {
 export async function findHost() {
   for (const url of ['https://api.github.com/repos/Deswandy/afterglow-invite/contents/route.json', './route.json']) {
     try {
-      const response = await fetch(url, {
+      const response = await fetch(url + '?lookup=' + Math.floor(Date.now() / 15000), {
         headers: { Accept: 'application/vnd.github.raw+json' },
         cache: 'no-store', signal: AbortSignal.timeout(6000)
       })

@@ -1,4 +1,4 @@
-import { historyEntries, clearHistory, measure } from './diagnostics.js'
+import { historyEntries, clearHistory, measure, createReporter } from './diagnostics.js'
 import { describe, upload, download, clearDownload } from './transfer.js'
 import { createSync } from './sync.js'
 import { setupShelf, displayName, movieUrl } from './shelf.js'
@@ -96,30 +96,59 @@ async function api(path, body, method = body ? 'POST' : 'GET', timeout = 10000) 
   return data
 }
 
-function renderLog() {
-  const rows = historyEntries()
+const reporter = createReporter(row => api('/report', row))
+$('shareMetrics').checked = localStorage.getItem('shareMetrics') !== 'off'
+$('shareMetrics').onchange = () => {
+  if (!$('shareMetrics').checked) reporter.clear()
+  localStorage.setItem('shareMetrics', $('shareMetrics').checked ? 'on' : 'off')
+}
+function shareReport(row) {
+  if (!ended && room?.reports && room.role === 'guest' && $('shareMetrics').checked) reporter.push(row)
+}
+
+let rows = []
+let logRevision = 0
+if (config.library) $('logInfo').textContent = 'This browser and the latest 50 guest reports on this Mac. Clear log removes both histories.'
+async function renderLog(method = 'GET') {
+  const revision = ++logRevision
+  $('logError').textContent = ''
+  let guests = []
+  if (config.library) {
+    try {
+      const res = await fetch('/api/library/reports', { method, cache: 'no-store' })
+      if (!res.ok) throw new Error()
+      guests = await res.json()
+    } catch { $('logError').textContent = 'Could not access guest reports. Try again.' }
+  }
+  if (revision !== logRevision) return
+  rows = [...historyEntries(), ...guests].sort((a,b) => b.at.localeCompare(a.at))
   $('entries').replaceChildren()
   $('exportLog').disabled = $('clearLog').disabled = !rows.length
   if (!rows.length) $('entries').textContent = 'No transfers recorded yet.'
   for (const row of rows) {
     const item = document.createElement('article')
     const title = document.createElement('h3')
-    title.textContent = row.stage + ' · ' + row.state + ' · ' + (row.elapsedMs/1000).toFixed(1) + ' s'
+    title.textContent = (row.source ? row.source + ' · ' : '') + row.stage + ' · ' + row.state + ' · ' + (row.elapsedMs/1000).toFixed(1) + ' s'
     const detail = document.createElement('p')
     detail.textContent = new Date(row.at).toLocaleString() + ' · ' + size(row.bytes) +
       (row.networkBytes ? ' · ' + row.mbps + ' Mbps' : '') +
       (row.reusedBytes ? ' · ' + size(row.reusedBytes) + ' reused' : '') +
-      (row.requests ? ' · ' + row.requests + ' requests · ' + row.retries + ' retries' : '') +
+      (row.requests ? ' · ' + row.requests + (row.requests === 1 ? ' request · ' : ' requests · ') + row.retries + (row.retries === 1 ? ' retry' : ' retries') : '') +
       (row.httpStatus ? ' · HTTP ' + row.httpStatus : '')
     item.append(title, detail)
     $('entries').append(item)
   }
 }
-$('logs').onclick = () => { renderLog(); show('diagnostics') }
-$('clearLog').onclick = () => { clearHistory(); renderLog() }
+$('logs').onclick = () => {
+  show('diagnostics')
+  void renderLog()
+  const timer = setInterval(() => void renderLog(), 5000)
+  dialog.addEventListener('close', () => clearInterval(timer), { once:true })
+}
+$('clearLog').onclick = () => { clearHistory(); void renderLog('DELETE') }
 $('exportLog').onclick = () => {
   const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(historyEntries(), null, 2)], { type: 'application/json' }))
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(rows, null, 2)], { type: 'application/json' }))
   link.download = 'afterglow-transfers.json'
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 5000)
@@ -273,6 +302,7 @@ function render() {
   const host = room.role === 'host'
   const partner = host ? room.guest : room.host
   const available = room.movie.uploaded === room.movie.size
+  $('sharing').hidden = host || !room.reports || room.movie.localOnly || ended
   $('bond').hidden = windowsGuest || host || !available || ready || Boolean(transfer) || ended
   $('smallTicket').hidden = !room.variant
   renderCompression(host, available)
@@ -336,6 +366,7 @@ async function poll() {
     online = false
     if (error.status === 404) {
       ended = true
+      reporter.clear()
       transfer?.abort()
       report(error)
     }
@@ -421,7 +452,7 @@ async function startTransfer(useVariant = false) {
   }
   update(progress)
   try {
-    const snapshot = { ...room, client, get apiOrigin() { return apiOrigin },
+    const snapshot = { ...room, client, onReport: shareReport, get apiOrigin() { return apiOrigin },
       movie: { ...source, title: room.movie.title, year: room.movie.year } }
     if (host) {
       await upload(snapshot, localFile, controller.signal, update)
@@ -429,7 +460,7 @@ async function startTransfer(useVariant = false) {
       sessionStorage.setItem('download-' + id, smaller ? 'av1' : 'active')
       const movie = await download(snapshot, controller.signal, update)
       $('label').textContent = 'Opening movie…'
-      await measure('open', movie.size).run(() => attach(movie, controller.signal))
+      await measure('open', movie.size, shareReport).run(() => attach(movie, controller.signal))
     }
     $('transfer').hidden = true
   } catch (error) {
