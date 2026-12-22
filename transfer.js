@@ -1,3 +1,4 @@
+import { measure } from './diagnostics.js'
 import { useChunks, openDownload, registerDownload, clearChunks, clearRoom, requestPersistence } from './downloads.js'
 const chunkSize = 1024 * 1024
 const descriptions = new WeakMap()
@@ -20,6 +21,10 @@ export async function describe(file, onProgress = () => {}) {
     return saved
   }
 
+  return measure("check", file.size).run(() => describeFresh(file, onProgress))
+}
+
+async function describeFresh(file, onProgress) {
   const parts = new Uint8Array(Math.ceil(file.size / chunkSize) * 32)
   for (let offset = 0; offset < file.size; offset += chunkSize) {
     const end = Math.min(offset + chunkSize, file.size)
@@ -103,12 +108,15 @@ async function requestRoom(room, path, options, signal, read, retries = 6) {
     const requestSignal = timeout && signal ? AbortSignal.any([signal, timeout]) : signal || timeout
     try {
       const url = (room.apiOrigin || '') + '/api/rooms/' + encodeURIComponent(room.id) + path
+      const started = performance.now()
+      room.metrics.row.requests++
       const response = await fetch(url, {
         ...options,
         cache: 'no-store',
         headers: { 'X-Client': room.client, ...options.headers },
         signal: requestSignal,
       })
+      room.metrics.row.waitMs += Math.round(performance.now()-started)
       if (!response.ok) {
         const body = await response.json().catch(() => null)
         throw new TransferError(body?.error || 'Transfer failed (HTTP ' + response.status + ').', response.status)
@@ -118,6 +126,7 @@ async function requestRoom(room, path, options, signal, read, retries = 6) {
       signal?.throwIfAborted()
       const failure = timeout?.aborted ? timeout.reason : error
       if (!retryable(failure) || attempt === retries) throw failure
+      room.metrics.row.retries++
       await retryDelay(attempt, signal)
     }
   }
@@ -128,6 +137,13 @@ function readJson(response) {
 }
 
 export async function upload(room, file, signal, onProgress = () => {}) {
+  const metrics = measure('upload', room.movie.size)
+  // Inherit the live tunnel getter so retries follow route changes.
+  const session = Object.assign(Object.create(room), { metrics })
+  return metrics.run(() => performUpload(session, file, signal, onProgress))
+}
+
+async function performUpload(room, file, signal, onProgress) {
   signal?.throwIfAborted()
   const { size, digest } = await describe(file, () => signal?.throwIfAborted())
   signal?.throwIfAborted()
@@ -141,6 +157,7 @@ export async function upload(room, file, signal, onProgress = () => {}) {
     throw new Error('Server reported an invalid upload offset.')
   }
   const report = transferProgress(size, onProgress)
+  room.metrics.row.reusedBytes = offset
   report(offset)
 
   while (offset < size) {
@@ -161,6 +178,7 @@ export async function upload(room, file, signal, onProgress = () => {}) {
     if (!Number.isSafeInteger(result.uploaded) || result.uploaded < end || result.uploaded > size) {
       throw new Error('Server reported an invalid upload offset.')
     }
+    room.metrics.advance(result.uploaded - offset)
     report(result.uploaded, result.uploaded - offset)
     offset = result.uploaded
   }
@@ -259,15 +277,24 @@ async function openMovie(room, signal) {
 }
 
 export async function download(room, signal, onProgress = () => {}, initialBatch = 8) {
+  const metrics = measure('download', room.movie.size)
+  // Inherit the live tunnel getter so retries follow route changes.
+  const session = Object.assign(Object.create(room), { metrics })
+  return metrics.run(() => performDownload(session, signal, onProgress, initialBatch))
+}
+
+async function performDownload(room, signal, onProgress, initialBatch) {
   signal?.throwIfAborted()
   await requestPersistence()
   const saved = await openDownload(room.movie.digest)
   signal?.throwIfAborted()
   if (saved) {
+    room.metrics.row.reusedBytes = saved.size
     onProgress(1, { bytesPerSecond: 0, etaSeconds: 0 })
     return saved
   }
   const disk = await openMovie(room, signal)
+  room.metrics.row.storage = disk ? "OPFS" : "IndexedDB"
   try {
     return await assemble(room, signal, onProgress, initialBatch, disk)
   } finally {
@@ -282,6 +309,7 @@ async function assemble(room, signal, onProgress, initialBatch, disk) {
     const parts = new Uint8Array(Math.ceil(size / chunkSize) * 32)
     const report = transferProgress(size, onProgress)
     let offset = 0
+    const maxBatch = size >= 128 * chunkSize ? 32 : 8
     let batch = initialBatch
     let failures = 0
     let cached = false
@@ -300,14 +328,20 @@ async function assemble(room, signal, onProgress, initialBatch, disk) {
     }
 
     async function accept(chunk, transferred) {
+      const hashStart = performance.now()
       const bytes = await chunk.arrayBuffer()
       parts.set(await digestChunk(bytes), (offset / chunkSize) * 32)
+      room.metrics.row.hashMs += Math.round(performance.now()-hashStart)
       if (disk) {
         if (offset >= disk.length) {
+          const writeStart = performance.now()
           await disk.request({ bytes: new Uint8Array(bytes), at: offset })
+          room.metrics.row.storageMs += Math.round(performance.now()-writeStart)
           disk.length = offset + chunk.size
         }
       } else chunks.push(chunk)
+      if (transferred) room.metrics.advance(chunk.size)
+      else room.metrics.row.reusedBytes = (room.metrics.row.reusedBytes || 0) + chunk.size
       offset += chunk.size
       report(offset, transferred ? chunk.size : 0)
     }
@@ -328,25 +362,25 @@ async function assemble(room, signal, onProgress, initialBatch, disk) {
         if (await cachedChunk(position)) end = position
       }
       const start = offset
-      const startedAt = performance.now()
       try {
         await readRange(room, start, end, signal, async chunk => {
-          if (!disk) await useChunks('readwrite', store => store.put(chunk, cacheKey(offset)))
+          if (!disk) {
+            const writeStart = performance.now()
+            await useChunks('readwrite', store => store.put(chunk, cacheKey(offset)))
+            room.metrics.row.storageMs += Math.round(performance.now()-writeStart)
+          }
           await accept(chunk, true)
         })
         failures = 0
-        const duration = performance.now() - startedAt
-        if (duration < 4_000 && end - start === batch * chunkSize) {
-          batch = Math.min(batch * 2, 8)
-        } else if (duration > 12_000) {
-          batch = Math.max(1, batch / 2)
-        }
+        // A slow but healthy stream still saves every MiB. Shrink on interruption only.
+        if (end - start === batch * chunkSize) batch = Math.min(batch * 2, maxBatch)
       } catch (error) {
         signal?.throwIfAborted()
         if (!retryable(error)) throw error
         if (offset > start) failures = 0
         if (failures === 6) throw error
         batch = Math.max(1, batch / 2)
+        room.metrics.row.retries++
         await retryDelay(failures++, signal)
       }
     }

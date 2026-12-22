@@ -1,3 +1,4 @@
+import { historyEntries, clearHistory, measure } from './diagnostics.js'
 import { describe, upload, download, clearDownload } from './transfer.js'
 import { createSync } from './sync.js'
 import { setupShelf, displayName, movieUrl } from './shelf.js'
@@ -95,6 +96,34 @@ async function api(path, body, method = body ? 'POST' : 'GET', timeout = 10000) 
   return data
 }
 
+function renderLog() {
+  const rows = historyEntries()
+  $('entries').replaceChildren()
+  $('exportLog').disabled = $('clearLog').disabled = !rows.length
+  if (!rows.length) $('entries').textContent = 'No transfers recorded yet.'
+  for (const row of rows) {
+    const item = document.createElement('article')
+    const title = document.createElement('h3')
+    title.textContent = row.stage + ' · ' + row.state + ' · ' + (row.elapsedMs/1000).toFixed(1) + ' s'
+    const detail = document.createElement('p')
+    detail.textContent = new Date(row.at).toLocaleString() + ' · ' + size(row.bytes) +
+      (row.networkBytes ? ' · ' + row.mbps + ' Mbps' : '') +
+      (row.reusedBytes ? ' · ' + size(row.reusedBytes) + ' reused' : '') +
+      (row.requests ? ' · ' + row.requests + ' requests · ' + row.retries + ' retries' : '') +
+      (row.httpStatus ? ' · HTTP ' + row.httpStatus : '')
+    item.append(title, detail)
+    $('entries').append(item)
+  }
+}
+$('logs').onclick = () => { renderLog(); show('diagnostics') }
+$('clearLog').onclick = () => { clearHistory(); renderLog() }
+$('exportLog').onclick = () => {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(historyEntries(), null, 2)], { type: 'application/json' }))
+  link.download = 'afterglow-transfers.json'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 5000)
+}
 $('help').onclick = () => show('intro')
 $('close').onclick = () => dialog.close()
 $('create').onclick = () => show('creating')
@@ -400,7 +429,7 @@ async function startTransfer(useVariant = false) {
       sessionStorage.setItem('download-' + id, smaller ? 'av1' : 'active')
       const movie = await download(snapshot, controller.signal, update)
       $('label').textContent = 'Opening movie…'
-      await attach(movie, controller.signal)
+      await measure('open', movie.size).run(() => attach(movie, controller.signal))
     }
     $('transfer').hidden = true
   } catch (error) {

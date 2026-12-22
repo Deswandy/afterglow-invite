@@ -13,6 +13,7 @@
 <body>
 <header>
   <a href="./" class="brand"><span class="sun"></span>Afterglow</a>
+  <button class="text" id="logs">Transfer log</button>
   <button class="text" id="help"><span class="question">?</span>How it works</button>
 </header>
 <main id="home" hidden>
@@ -86,6 +87,12 @@
 </main>
 <dialog id="dialog">
   <button id="close" class="text" aria-label="Close">×</button>
+  <section id="diagnostics">
+    <h2>Transfer log</h2>
+    <p>Last 50 checks and transfers on this browser. Export includes timing and byte counts. Movie names and room links stay private.</p>
+    <div class="actions"><button id="exportLog">Export JSON</button><button class="text" id="clearLog">Clear log</button></div>
+    <div id="entries"></div>
+  </section>
   <section id="intro">
     <h2>How it works</h2>
     <h3>Choose a movie</h3><p>The host selects a video. If both of you have identical files, skip uploading. Otherwise the host can prepare a smaller AV1 copy for the guest.</p>
