@@ -1,6 +1,6 @@
 // Cache only the guest interface. Movie data stays in the browser library.
 const cacheName = 'afterglow-shell-v1'
-const files = ['./', 'style.css', 'dusk.webp', 'app.js', 'invite.js', 'sync.js', 'transfer.js','diagnostics.js', 'downloads.js', 'movie-worker.js', 'shelf.js']
+const files = ['./', 'style.css', 'dusk.webp', 'app.js', 'invite.js', 'sync.js', 'transfer.js','paths.js','peer.js','diagnostics.js', 'downloads.js', 'movie-worker.js', 'shelf.js']
 const assets = new Set(files.map(file => new URL(file, self.registration.scope).href))
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(files)).then(() => self.skipWaiting()))

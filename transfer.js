@@ -1,3 +1,4 @@
+import { striped, tunnelLane } from './paths.js'
 import { measure } from './diagnostics.js'
 import { useChunks, openDownload, registerDownload, clearChunks, clearRoom, requestPersistence } from './downloads.js'
 const chunkSize = 1024 * 1024
@@ -294,10 +295,25 @@ async function performDownload(room, signal, onProgress, initialBatch) {
     return saved
   }
   const disk = await openMovie(room, signal)
+  room.metrics.row.transport = 'HTTPS'
+  if (room.connectDirect) {
+    room.peer = await room.connectDirect().catch(() => null)
+    if (!room.peer) room.metrics.row.transport = 'HTTPS fallback'
+    if (room.peer) {
+      room.lanes = [room.peer.lane(room.movie.variant === 'av1')]
+      room.metrics.row.transport = 'WebRTC'
+    }
+  }
+  if (!room.peer && room.paths?.length === 2 && room.paths.every(url => /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(url))) {
+    room.lanes = room.paths.map(url => tunnelLane(url,room))
+    room.metrics.row.transport = 'Bonded'
+  }
+  room.onRoute?.(room.metrics.row.transport)
   room.metrics.row.storage = disk ? "OPFS" : "IndexedDB"
   try {
     return await assemble(room, signal, onProgress, initialBatch, disk)
   } finally {
+    room.peer?.close()
     disk?.close()
   }
 }
@@ -363,14 +379,31 @@ async function assemble(room, signal, onProgress, initialBatch, disk) {
       }
       const start = offset
       try {
-        await readRange(room, start, end, signal, async chunk => {
+        const commit = async chunk => {
           if (!disk) {
             const writeStart = performance.now()
             await useChunks('readwrite', store => store.put(chunk, cacheKey(offset)))
             room.metrics.row.storageMs += Math.round(performance.now()-writeStart)
           }
           await accept(chunk, true)
-        })
+        }
+        if (room.lanes) {
+          const lanes = room.lanes.map(get => (...args) => {
+            room.metrics.row.requests++
+            return get(...args)
+          })
+          try { await striped(start,end,lanes,signal,commit) }
+          catch (error) {
+            signal?.throwIfAborted()
+            if (error.name === 'QuotaExceededError') throw error
+            room.peer?.close()
+            room.lanes = null
+            room.metrics.row.transport = 'HTTPS fallback'
+            room.metrics.row.retries++
+            room.onRoute?.('HTTPS fallback')
+            continue
+          }
+        } else await readRange(room, start, end, signal, commit)
         failures = 0
         // A slow but healthy stream still saves every MiB. Shrink on interruption only.
         if (end - start === batch * chunkSize) batch = Math.min(batch * 2, maxBatch)

@@ -130,3 +130,8 @@ video { width:100%; height:100%; position:absolute; inset:0 }
 #sharing { color:var(--muted); font-size:14px; margin:12px 0; line-height:1.4 }
 #sharing input { flex:none }
 #logError:empty { display:none }
+#routes { border-top:1px solid var(--edge); padding:16px 0; font-size:14px }
+#routes summary { cursor:pointer; color:var(--peach); font-weight:600 }
+#routes .option,#peerOption,#adapters { margin:14px 0 8px }
+#routes select { padding:10px; border:1px solid var(--edge); border-radius:8px; background:#191824; color:inherit }
+#routeStatus { font-size:14px; color:var(--peach) }

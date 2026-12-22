@@ -66,6 +66,20 @@
     <span id="label"></span><progress max="1" value="0"></progress>
     <button id="pauseTransfer">Pause</button>
   </div>
+  <p id="routeStatus" role="status"></p>
+  <label class="option" id="peerOption" hidden><input type="checkbox" id="usePeer">Try a direct WebRTC download. Your host can see your network address.</label>
+  <details id="routes" hidden>
+    <summary>Transfer options</summary>
+    <label class="option"><input type="checkbox" id="direct">Allow direct WebRTC downloads</label>
+    <p>Both viewers can see each other’s network address. Keep this tab open. HTTPS takes over if the connection fails.</p>
+    <h3>Combine two host connections</h3>
+    <p id="uplinkNote"></p>
+    <div class="actions" id="adapters">
+      <select id="firstPath" aria-label="First network adapter"></select>
+      <select id="secondPath" aria-label="Second network adapter"></select>
+      <button id="combine">Combine connections</button>
+    </div>
+  </details>
   <label id="sharing" class="option" hidden><input type="checkbox" id="shareMetrics" checked>Share download speed, size, timing and retry counts with this host</label>
   <div id="compression" class="line" hidden>
     <div><strong>Data saver</strong><p id="estimate"></p></div>

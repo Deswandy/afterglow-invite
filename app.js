@@ -1,3 +1,4 @@
+import { peerHost, connectPeer } from './peer.js'
 import { historyEntries, clearHistory, measure, createReporter } from './diagnostics.js'
 import { describe, upload, download, clearDownload } from './transfer.js'
 import { createSync } from './sync.js'
@@ -96,6 +97,43 @@ async function api(path, body, method = body ? 'POST' : 'GET', timeout = 10000) 
   return data
 }
 
+const sendSignal = data => api('/signal', data)
+const peer = peerHost(sendSignal, client)
+window.addEventListener('pagehide', () => peer.close())
+async function setRoutes(options) {
+  try {
+    await api('/routes',options)
+    await poll()
+  } catch (error) { report(error) }
+}
+$('direct').onchange = () => {
+  if (!$('direct').checked) peer.close()
+  void setRoutes({direct:$('direct').checked})
+}
+$('combine').onclick = () => setRoutes({names:room.paths ? [] : [$('firstPath').value,$('secondPath').value]})
+let adapterKey
+function renderRoutes(host, available) {
+  $('routes').hidden = !host || !available || room.movie.localOnly || ended || !config.library
+  $('direct').checked = !!room.direct
+  $('direct').disabled = !window.RTCPeerConnection
+  $('peerOption').hidden = host || !available || !room.direct || ready || !!transfer || !window.RTCPeerConnection
+  if (!host) return
+  const names = room.interfaces || []
+  if (adapterKey !== names.join(',')) {
+    adapterKey = names.join(',')
+    for (const [i, select] of [$('firstPath'),$('secondPath')].entries()) {
+      select.replaceChildren(...names.map(name => new Option(name,name)))
+      select.selectedIndex = i
+    }
+  }
+  $('adapters').hidden = names.length < 2 && !room.paths
+  $('firstPath').disabled = $('secondPath').disabled = !!room.paths
+  $('combine').textContent = room.paths ? 'Stop bonding' : 'Combine connections'
+  $('uplinkNote').textContent = room.paths?.length ? 'Two tunnels ready. New HTTPS downloads will use both.' :
+    room.paths ? 'Connecting both adapters…' : names.length < 2 ? 'Connect a second network, such as USB tethering, to enable bonding.' :
+    'Select independent adapters. Both use data and may bypass a VPN. This replaces any other bonded room.'
+}
+
 const reporter = createReporter(row => api('/report', row))
 $('shareMetrics').checked = localStorage.getItem('shareMetrics') !== 'off'
 $('shareMetrics').onchange = () => {
@@ -130,7 +168,7 @@ async function renderLog(method = 'GET') {
     const title = document.createElement('h3')
     title.textContent = (row.source ? row.source + ' · ' : '') + row.stage + ' · ' + row.state + ' · ' + (row.elapsedMs/1000).toFixed(1) + ' s'
     const detail = document.createElement('p')
-    detail.textContent = new Date(row.at).toLocaleString() + ' · ' + size(row.bytes) +
+    detail.textContent = new Date(row.at).toLocaleString() + (row.transport ? ' · ' + row.transport : '') + ' · ' + size(row.bytes) +
       (row.networkBytes ? ' · ' + row.mbps + ' Mbps' : '') +
       (row.reusedBytes ? ' · ' + size(row.reusedBytes) + ' reused' : '') +
       (row.requests ? ' · ' + row.requests + (row.requests === 1 ? ' request · ' : ' requests · ') + row.retries + (row.retries === 1 ? ' retry' : ' retries') : '') +
@@ -280,10 +318,10 @@ function renderCompression(host, available) {
   $('compression').hidden = !canEncode && !(state && !host && !windowsGuest && !ready && !transfer)
   $('optimize').hidden = Boolean(transfer) || (host ? !canEncode || Boolean(state) : !variant)
   $('optimize').textContent = host ? 'Prepare AV1' : 'Download AV1'
-  let description = 'Make a smaller copy for your guest. This uses the first audio track and omits subtitles.'
+  let description = 'Save a smaller copy on this Mac for future rooms. This uses the first audio track and omits subtitles.'
   if (variant) {
     description = size(variant.size) + ' · ' + percent(1 - variant.size / room.movie.size) +
-      ' smaller · Sample VMAF ' + state.vmaf.toFixed(1)
+      ' smaller · Sample VMAF ' + state.vmaf.toFixed(1) + ' · Saved on this Mac'
     if (!host && !supportsAV1) {
       $('optimize').hidden = true
       description = 'AV1 playback is unavailable here. Choose the original movie.'
@@ -306,6 +344,7 @@ function render() {
   $('bond').hidden = windowsGuest || host || !available || ready || Boolean(transfer) || ended
   $('smallTicket').hidden = !room.variant
   renderCompression(host, available)
+  renderRoutes(host, available)
   const together = partner.ready && partner.online && room[room.role].ready
   $('connection').textContent = ended ? 'Room closed' : online ? 'Private room · ' + (host ? 'Host' : 'Guest') : 'Offline · Reconnecting…'
   $('title').textContent = displayName(room.movie)
@@ -360,6 +399,9 @@ async function poll() {
     }
     const sent = Date.now()
     room = await api('')
+    if (room.role === 'host' && window.RTCPeerConnection) {
+      try { peer.update(room) } catch { peer.close() }
+    }
     online = true
     sync?.update(room, sent, Date.now())
   } catch (error) {
@@ -367,6 +409,7 @@ async function poll() {
     if (error.status === 404) {
       ended = true
       reporter.clear()
+      peer.close()
       transfer?.abort()
       report(error)
     }
@@ -458,6 +501,13 @@ async function startTransfer(useVariant = false) {
       await upload(snapshot, localFile, controller.signal, update)
     } else {
       sessionStorage.setItem('download-' + id, smaller ? 'av1' : 'active')
+      snapshot.onRoute = route => { $('routeStatus').textContent = 'Download via ' + route }
+      if (room.direct && $('usePeer').checked && window.RTCPeerConnection) {
+        snapshot.connectDirect = () => {
+          $('routeStatus').textContent = 'Connecting directly…'
+          return connectPeer(controller.signal, sendSignal, () => room.answer)
+        }
+      }
       const movie = await download(snapshot, controller.signal, update)
       $('label').textContent = 'Opening movie…'
       await measure('open', movie.size, shareReport).run(() => attach(movie, controller.signal))
